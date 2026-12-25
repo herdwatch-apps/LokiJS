@@ -462,22 +462,24 @@
       var store = transaction.objectStore('LokiAKV');
       var index = store.index('appkey');
       var appkey = app + ',' + key;
-      var request = index.get(appkey);
+      // Look up only the existing record's primary key. index.get would read the whole old
+      // record, its value included, which for a database saved as one string is another full copy of
+      // it held during every save, only to take its id.
+      var request = index.getKey(appkey);
 
       // first try to retrieve an existing object by that key
       // need to do this because to update an object you need to have id in object, otherwise it will append id with new autocounter and clash the unique index appkey
       request.onsuccess = function (e) {
-        var res = e.target.result;
+        var id = e.target.result;
+        var res = {
+          app: app,
+          key: key,
+          appkey: appkey,
+          val: val,
+        };
 
-        if (res === null || res === undefined) {
-          res = {
-            app: app,
-            key: key,
-            appkey: appkey,
-            val: val,
-          };
-        } else {
-          res.val = val;
+        if (id !== null && id !== undefined) {
+          res.id = id;
         }
 
         var requestPut = store.put(res);
