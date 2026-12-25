@@ -13,6 +13,7 @@ Changes from upstream:
 - Hardens the IndexedDB adapters for Capacitor/Cordova WebViews: per-database IndexedDB stores, an `onversionchange` recovery hook, and error callbacks instead of thrown exceptions on IDB open/blocked/upgrade — working around a known WebKit IndexedDB bug (see `ionic-team/cordova-plugin-ionic-webview#354` and `ionic-team/capacitor#7439`, referenced directly in the code comments).
 - Fixes a real bug where `LokiIndexedAdapter.saveDatabase()` always reported failure on the very first save (before the IndexedDB catalog finished lazily initializing), caused by threading the wrong callback through the retry path.
 - `LokiIndexedAdapter.saveDatabase()` looks up only the key of the record it replaces, so a save no longer loads a second copy of the saved database.
+- `LokiIndexedAdapter.loadDatabase()` passes an `Error` to its callback when the database cannot be opened or read. It used to answer `null`, as for a database that does not exist, or never call back at all.
 - Adds performance options (`disableEmitEvents`, `ignoreAutosave`, `serializeDatabaseBeforeSave`, an adaptive-index override for batch inserts) and an `eqJoin` fix supporting array join keys.
 
 [![Join the chat at https://gitter.im/techfort/LokiJS](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/techfort/LokiJS?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)

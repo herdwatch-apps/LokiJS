@@ -94,12 +94,24 @@
      * });
      *
      * @param {string} dbname - the name of the database to retrieve.
-     * @param {function} callback - callback should accept string param containing serialized db string.
+     * @param {function} callback - callback should accept the serialized db string, null when there is no such
+     *     database, or an Error when the database could not be read.
      * @memberof LokiIndexedAdapter
      */
     LokiIndexedAdapter.prototype.loadDatabase = function (dbname, callback) {
       var appName = this.app;
       var adapter = this;
+
+      function loadFailed(error) {
+        // the connection may be the broken part, so the next call opens a new one
+        adapter.closeDatabase();
+
+        if (typeof callback === 'function') {
+          callback(error);
+        } else {
+          console.error('loadDatabase, Error loading database', error);
+        }
+      }
 
       // lazy open/create db reference so dont -need- callback in constructor
       if (this.catalog === null || this.catalog.db === null) {
@@ -107,24 +119,33 @@
           adapter.catalog = cat;
 
           adapter.loadDatabase(dbname, callback);
-        });
+        }, loadFailed);
 
         return;
       }
 
       // lookup up db string in AKV db
-      this.catalog.getAppKey(appName, dbname, function (result) {
-        if (typeof callback === 'function') {
-          if (result.id === 0) {
-            callback(null);
+      try {
+        this.catalog.getAppKey(appName, dbname, function (result) {
+          if (result.error) {
+            loadFailed(result.error);
             return;
           }
-          callback(result.val);
-        } else {
-          // support console use of api
-          console.log(result.val);
-        }
-      });
+          if (typeof callback === 'function') {
+            if (result.id === 0) {
+              callback(null);
+              return;
+            }
+            callback(result.val);
+          } else {
+            // support console use of api
+            console.log(result.val);
+          }
+        });
+      } catch (error) {
+        // a connection the browser has closed throws as soon as a transaction is asked for
+        loadFailed(error);
+      }
     };
 
     // alias
@@ -366,12 +387,12 @@
      *    This non-interface class implements the actual persistence.
      *    Used by the IndexedAdapter class.
      */
-    function LokiCatalog(callback) {
+    function LokiCatalog(callback, errorCallback) {
       this.db = null;
-      this.initializeLokiCatalog(callback);
+      this.initializeLokiCatalog(callback, errorCallback);
     }
 
-    LokiCatalog.prototype.initializeLokiCatalog = function (callback) {
+    LokiCatalog.prototype.initializeLokiCatalog = function (callback, errorCallback) {
       var openRequest = indexedDB.open('LokiCatalog', 1);
       var cat = this;
 
@@ -400,6 +421,10 @@
       };
 
       openRequest.onerror = function (e) {
+        if (typeof errorCallback === 'function') {
+          errorCallback(openRequest.error);
+          return;
+        }
         throw e;
       };
     };
@@ -433,7 +458,7 @@
       request.onerror = (function (usercallback) {
         return function (e) {
           if (typeof usercallback === 'function') {
-            usercallback({ id: 0, success: false });
+            usercallback({ id: 0, success: false, error: request.error });
           } else {
             throw e;
           }
