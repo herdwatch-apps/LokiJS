@@ -99,6 +99,81 @@ describe('LokiIndexedAdapter', function () {
       });
     });
   })
+  describe('when the saved database cannot be read', function () {
+    var adapter;
+
+    function failedRequest() {
+      var request = {
+        error: new DOMException('Connection to Indexed Database server lost. Refresh the page to try again', 'UnknownError'),
+      };
+      setTimeout(function () {
+        request.onerror({ target: request });
+      });
+      return request;
+    }
+
+    // the first call goes through the stub, the ones after it are real
+    function failOnce(target, method, stub) {
+      var original = target[method];
+      var failed = false;
+      spyOn(target, method).and.callFake(function () {
+        if (failed) {
+          return original.apply(this, arguments);
+        }
+        failed = true;
+        return stub();
+      });
+    }
+
+    function expectErrorThenDatabase(done) {
+      var db = new loki('test.db', { adapter: adapter });
+
+      db.loadDatabase({}, function (error) {
+        expect(error instanceof Error).toBe(true);
+        expect(error.message).toContain('Connection to Indexed Database server lost');
+
+        db.loadDatabase({}, function (retryError) {
+          expect(retryError).toBe(null);
+          expect(db.getCollection('coll').count()).toBe(1);
+          done();
+        });
+      });
+    }
+
+    beforeEach(function (done) {
+      adapter = new LokiIndexedAdapter('load-error-tests', { closeAfterSave: true });
+      var db = new loki('test.db', { adapter: adapter });
+      db.addCollection('coll').insert({ val: 'saved' });
+      db.saveDatabase(function () {
+        // the adapter closes its connection right after this callback
+        setTimeout(done);
+      });
+    });
+
+    it('reports a failed read, and the next load reads the database', function (done) {
+      failOnce(IDBIndex.prototype, 'get', failedRequest);
+      expectErrorThenDatabase(done);
+    });
+
+    it('reports a connection that did not open, and the next load reads the database', function (done) {
+      failOnce(indexedDB, 'open', failedRequest);
+      expectErrorThenDatabase(done);
+    });
+
+    it('reports a connection closed by the browser, and the next load reads the database', function (done) {
+      failOnce(IDBDatabase.prototype, 'transaction', function () {
+        throw new DOMException('Connection to Indexed Database server lost. Refresh the page to try again', 'InvalidStateError');
+      });
+      expectErrorThenDatabase(done);
+    });
+
+    it('still answers null for a database that was never saved', function (done) {
+      adapter.loadDatabase('no-such.db', function (value) {
+        expect(value).toBe(null);
+        done();
+      });
+    });
+  })
   it('error on save', function(done) {
     // indexedDB.deleteDatabase('LokiCatalog');
     var adapter = new LokiIndexedAdapter('tests');
