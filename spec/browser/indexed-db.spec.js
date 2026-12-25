@@ -80,6 +80,25 @@ describe('LokiIndexedAdapter', function () {
       });
     });
   })
+  it('replaces the saved database without reading the old one back', function(done) {
+    var adapter = new LokiIndexedAdapter('replace-tests');
+    var get = spyOn(IDBIndex.prototype, 'get').and.callThrough();
+
+    adapter.saveDatabase('test.db', 'first', function () {
+      adapter.saveDatabase('test.db', 'second', function () {
+        expect(get).not.toHaveBeenCalled();
+
+        adapter.getDatabaseList(function (names) {
+          expect(names).toEqual(['test.db']);
+
+          adapter.loadDatabase('test.db', function (value) {
+            expect(value).toBe('second');
+            done();
+          });
+        });
+      });
+    });
+  })
   it('error on save', function(done) {
     // indexedDB.deleteDatabase('LokiCatalog');
     var adapter = new LokiIndexedAdapter('tests');
